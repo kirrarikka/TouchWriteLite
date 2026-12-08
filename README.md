@@ -11,14 +11,11 @@ TouchWrite Lite 面向 Windows Precision Touchpad，用单指在触控板上直�
 - **无 .NET 依赖**：原生 C++ / Win32 / GDI 实现，不依赖 .NET、WPF 或 VC++ 运行库
 - **操作更人性化**：快捷键、面板大小、透明度、圆角、自动确认和防误触均可调整
 
-![安装界面](docs/installer-preview.png)
-
-## 为什么是 Lite
+## 什么是 TouchWrite Lite
 
 这个项目专注于笔记本触控板上的轻量手写输入，而不是再做一个臃肿的输入法套件：
 
 - 主面板实时显示笔迹、手指位置和多触点状态
-- 默认停止书写 1.2 秒后自动确认第一个候选，面板不关闭
 - 键盘输入与手写可以共存，需要时可开启防误触
 - 鼠标可穿过主面板，便于随时更换目标输入框
 - 面板隐藏时不占用触控板原始输入，系统原有触控板功能保持原样
@@ -167,7 +164,7 @@ TouchWriteLite.exe --selftest %TEMP%\TouchWriteLite-selftest.txt
 
 ## 特别鸣谢
 
-特别感谢 **TouchWrite** 在触控板手写输入方向上的探索与体验启发。TouchWrite Lite 是独立实现的开源版本，并非 TouchWrite 官方分支；两者的代码和发布均由各自维护者负责。
+特别感谢 [TouchWrite](https://github.com/hmgvibe/TouchWrite) 在触控板手写输入方向上的探索与体验启发。TouchWrite Lite 是独立实现的开源版本，并非 TouchWrite 官方分支；两者的代码和发布均由各自维护者负责。
 
 感谢所有使用、测试和提供反馈的人。这个项目会继续围绕「更小、更轻、更顺手」打磨。
 
