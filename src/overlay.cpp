@@ -6,8 +6,9 @@
 #include "settings.h"
 
 namespace {
-constexpr int kBaseWidth = 350;
-constexpr int kBaseHeight = 216;
+constexpr int kBaseWidth = 385;
+constexpr int kBaseHeight = 238;
+constexpr int kSupersampleFactor = 2;
 constexpr wchar_t kDragClass[] = L"TouchWriteLite.OverlayDrag";
 constexpr int kDragAreaHeight = 22;
 
@@ -139,7 +140,7 @@ bool Overlay::Create(std::wstring* error) {
     wc.hInstance = instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.lpszClassName = kOverlayClass;
-    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.style = 0;
     if (!GetClassInfoExW(instance, kOverlayClass, &wc)) {
         if (!RegisterClassExW(&wc)) {
             if (error) *error = L"创建手写面板窗口类失败：" + FormatError(GetLastError());
@@ -153,7 +154,7 @@ bool Overlay::Create(std::wstring* error) {
     dragClass.hInstance = instance;
     dragClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     dragClass.lpszClassName = kDragClass;
-    dragClass.style = CS_HREDRAW | CS_VREDRAW;
+    dragClass.style = 0;
     if (!GetClassInfoExW(instance, kDragClass, &dragClass)) {
         if (!RegisterClassExW(&dragClass)) {
             if (error) *error = L"创建面板拖动柄失败：" + FormatError(GetLastError());
@@ -194,10 +195,11 @@ void Overlay::Destroy() {
         hwnd_ = nullptr;
     }
     if (titleFont_) DeleteObject(titleFont_);
+    if (targetFont_) DeleteObject(targetFont_);
     if (candidateFont_) DeleteObject(candidateFont_);
     if (bodyFont_) DeleteObject(bodyFont_);
     if (hintFont_) DeleteObject(hintFont_);
-    titleFont_ = candidateFont_ = bodyFont_ = hintFont_ = nullptr;
+    titleFont_ = targetFont_ = candidateFont_ = bodyFont_ = hintFont_ = nullptr;
     previewMode_ = false;
     dragging_ = false;
 }
@@ -205,6 +207,8 @@ void Overlay::Destroy() {
 void Overlay::Show() {
     if (!hwnd_ || !dragHwnd_) return;
     previewMode_ = false;
+    SetWindowLongPtrW(hwnd_, GWL_EXSTYLE,
+                      GetWindowLongPtrW(hwnd_, GWL_EXSTYLE) | WS_EX_TRANSPARENT);
     RefreshTheme();
     PositionWindow();
     ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
@@ -220,12 +224,14 @@ void Overlay::Show() {
 void Overlay::ShowPreview() {
     if (!hwnd_) return;
     previewMode_ = true;
+    const LONG_PTR exStyle = GetWindowLongPtrW(hwnd_, GWL_EXSTYLE);
+    SetWindowLongPtrW(hwnd_, GWL_EXSTYLE, exStyle & ~static_cast<LONG_PTR>(WS_EX_TRANSPARENT));
     RefreshTheme();
     PositionWindow();
     ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
     if (dragHwnd_) ShowWindow(dragHwnd_, SW_HIDE);
     SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED);
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -252,19 +258,60 @@ void Overlay::Update(OverlayView view) {
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-void Overlay::SetAppearance(int scalePercent, int transparencyPercent, int cornerRadius) {
-    panelScalePercent_ = std::clamp(scalePercent, kMinPanelScalePercent, kMaxPanelScalePercent);
-    panelTransparencyPercent_ = std::clamp(transparencyPercent, kMinPanelTransparencyPercent,
+void Overlay::SetAppearance(int scalePercent, int transparencyPercent, int cornerRadius,
+                            int pointerSizePercent, int pointerTransparencyPercent) {
+    const int nextScale = std::clamp(scalePercent, kMinPanelScalePercent, kMaxPanelScalePercent);
+    const int nextTransparency = std::clamp(transparencyPercent, kMinPanelTransparencyPercent,
                                             kMaxPanelTransparencyPercent);
-    panelCornerRadius_ = std::clamp(cornerRadius, kMinPanelCornerRadius, kMaxPanelCornerRadius);
-    if (!hwnd_) return;
-    SetLayeredWindowAttributes(hwnd_, 0, PanelAlpha(), LWA_ALPHA);
-    if (dragHwnd_) SetLayeredWindowAttributes(dragHwnd_, 0, DragAlpha(), LWA_ALPHA);
-    PositionWindow();
+    const int nextCornerRadius = std::clamp(cornerRadius, kMinPanelCornerRadius, kMaxPanelCornerRadius);
+    const int nextPointerSize = std::clamp(pointerSizePercent, kMinPointerSizePercent,
+                                           kMaxPointerSizePercent);
+    const int nextPointerTransparency = std::clamp(pointerTransparencyPercent,
+                                                   kMinPointerTransparencyPercent,
+                                                   kMaxPointerTransparencyPercent);
+    const bool scaleChanged = nextScale != panelScalePercent_;
+    const bool transparencyChanged = nextTransparency != panelTransparencyPercent_;
+    const bool cornerChanged = nextCornerRadius != panelCornerRadius_;
+    const bool pointerChanged = nextPointerSize != pointerSizePercent_ ||
+                                nextPointerTransparency != pointerTransparencyPercent_;
+
+    panelScalePercent_ = nextScale;
+    panelTransparencyPercent_ = nextTransparency;
+    panelCornerRadius_ = nextCornerRadius;
+    pointerSizePercent_ = nextPointerSize;
+    pointerTransparencyPercent_ = nextPointerTransparency;
+    if (!hwnd_ || (!scaleChanged && !transparencyChanged && !cornerChanged && !pointerChanged)) return;
+
+    if (transparencyChanged) {
+        SetLayeredWindowAttributes(hwnd_, 0, PanelAlpha(), LWA_ALPHA);
+        if (dragHwnd_) SetLayeredWindowAttributes(dragHwnd_, 0, DragAlpha(), LWA_ALPHA);
+    }
+
+    // Resize only when geometry changed. Changing alpha alone must not move or rebuild the window.
+    if (scaleChanged) {
+        PositionWindow();
+    } else if (cornerChanged) {
+        ApplyWindowRegion();
+        if (!previewMode_) {
+            RECT panel{};
+            if (GetWindowRect(hwnd_, &panel)) {
+                PositionDragHandle(panel.left, panel.top, panel.right - panel.left,
+                                   panel.bottom - panel.top);
+            }
+        }
+    }
+
     InvalidateRect(hwnd_, nullptr, FALSE);
-    if (dragHwnd_) InvalidateRect(dragHwnd_, nullptr, FALSE);
+    if (dragHwnd_ && !previewMode_) InvalidateRect(dragHwnd_, nullptr, FALSE);
 }
 
+void Overlay::SetThemeMode(ThemeMode mode) {
+    themeMode_ = mode;
+    themeReady_ = false;
+    RefreshTheme();
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
+    if (dragHwnd_) InvalidateRect(dragHwnd_, nullptr, FALSE);
+}
 BYTE Overlay::PanelAlpha() const {
     const int alpha = static_cast<int>(std::lround(255.0 * (100 - panelTransparencyPercent_) / 100.0));
     return static_cast<BYTE>(std::clamp(alpha, 0, 255));
@@ -291,7 +338,11 @@ void Overlay::EnsureBackBuffer(HDC source, int width, int height) {
         backBufferBitmap_ = nullptr;
         backBufferOriginalBitmap_ = nullptr;
     }
-    HBITMAP bitmap = CreateCompatibleBitmap(source, width, height);
+    // Render at a higher internal resolution. The final image is scaled down to
+    // the on-screen window size, which gives smoother ink, text and rounded edges
+    // without making the panel physically larger.
+    HBITMAP bitmap = CreateCompatibleBitmap(source, width * kSupersampleFactor,
+                                            height * kSupersampleFactor);
     if (!bitmap) return;
     HGDIOBJ original = SelectObject(backBufferDc_, bitmap);
     if (!original || original == HGDI_ERROR) {
@@ -318,7 +369,9 @@ void Overlay::ReleaseBackBuffer() {
 }
 void Overlay::RefreshTheme() {
     highContrast_ = IsHighContrastEnabled();
-    darkTheme_ = !highContrast_ && IsDarkAppTheme();
+    darkTheme_ = !highContrast_ &&
+                  (themeMode_ == ThemeMode::dark ||
+                   (themeMode_ == ThemeMode::system && IsDarkAppTheme()));
     if (highContrast_) {
         theme_.window = GetSysColor(COLOR_WINDOW);
         theme_.surface = GetSysColor(COLOR_WINDOW);
@@ -384,30 +437,39 @@ void Overlay::EnsureFonts() {
     const wchar_t* family = FontFamilyExists(L"Microsoft YaHei UI")
         ? L"Microsoft YaHei UI"
         : (FontFamilyExists(L"Microsoft YaHei") ? L"Microsoft YaHei" : L"Segoe UI");
-    titleFont_ = CreateFontW(-MulDiv(9, dpi, 72), 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
+    titleFont_ = CreateFontW(-MulDiv(10, dpi, 72), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                              DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                             ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, family);
-    candidateFont_ = CreateFontW(-MulDiv(15, dpi, 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                             CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, family);
+    targetFont_ = CreateFontW(-MulDiv(10, dpi, 72), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+                              DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                              CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, family);
+    candidateFont_ = CreateFontW(-MulDiv(15, dpi, 72), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                                  DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                 ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, family);
+                                 CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, family);
     bodyFont_ = CreateFontW(-MulDiv(9, dpi, 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                            ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, family);
+                            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, family);
     hintFont_ = CreateFontW(-MulDiv(8, dpi, 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                            ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, family);
+                            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, family);
 }
 void Overlay::PositionWindow() {
     if (!hwnd_) return;
     dpi_ = GetDpiForWindow(hwnd_);
     if (!dpi_) dpi_ = 96;
 
+    RECT current{};
+    const bool keepPreviewCenter = previewMode_ && IsWindowVisible(hwnd_) &&
+                                   GetWindowRect(hwnd_, &current);
     POINT anchor{};
-    if (hasCustomPosition_) {
+    if (keepPreviewCenter) {
+        anchor = POINT{(current.left + current.right) / 2, (current.top + current.bottom) / 2};
+    } else if (hasCustomPosition_) {
         anchor = customPosition_;
     } else {
         GetCursorPos(&anchor);
     }
+
     HMONITOR monitor = MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST);
     MONITORINFO info{};
     info.cbSize = sizeof(info);
@@ -433,27 +495,39 @@ void Overlay::PositionWindow() {
 
     if (std::abs(previousScale - layoutScale_) > 0.01 && titleFont_) {
         DeleteObject(titleFont_);
+        DeleteObject(targetFont_);
         DeleteObject(candidateFont_);
         DeleteObject(bodyFont_);
         DeleteObject(hintFont_);
-        titleFont_ = candidateFont_ = bodyFont_ = hintFont_ = nullptr;
+        titleFont_ = targetFont_ = candidateFont_ = bodyFont_ = hintFont_ = nullptr;
     }
 
     const int width = std::max(1, static_cast<int>(std::lround(kBaseWidth * layoutScale_)));
     const int height = std::max(1, static_cast<int>(std::lround(kBaseHeight * layoutScale_)));
     int x = work.left + (work.right - work.left - width) / 2;
     int y = work.bottom - height - gap;
-    if (hasCustomPosition_) {
-        x = std::clamp(customPosition_.x, work.left, std::max(work.left, work.right - width));
-        y = std::clamp(customPosition_.y, work.top, std::max(work.top, work.bottom - height));
+    if (keepPreviewCenter) {
+        x = anchor.x - width / 2;
+        y = anchor.y - height / 2;
+    } else if (hasCustomPosition_) {
+        x = customPosition_.x;
+        y = customPosition_.y;
     }
-    SetWindowPos(hwnd_, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE);
+    const int minX = static_cast<int>(work.left) + gap;
+    const int minY = static_cast<int>(work.top) + gap;
+    const int maxX = std::max(minX, static_cast<int>(work.right) - gap - width);
+    const int maxY = std::max(minY, static_cast<int>(work.bottom) - gap - height);
+    x = std::clamp(x, minX, maxX);
+    y = std::clamp(y, minY, maxY);
+
+    SetWindowPos(hwnd_, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_NOREDRAW);
     ApplyWindowRegion();
     if (previewMode_) {
         if (dragHwnd_) ShowWindow(dragHwnd_, SW_HIDE);
     } else {
         PositionDragHandle(x, y, width, height);
     }
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Overlay::ApplyWindowRegion() {
@@ -469,10 +543,7 @@ void Overlay::ApplyWindowRegion() {
         DeleteObject(region);
         return;
     }
-    SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
-                 SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-    RedrawWindow(hwnd_, nullptr, nullptr,
-                 RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_FRAME);
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Overlay::PositionDragHandle(int panelX, int panelY, int panelWidth, int panelHeight) {
@@ -494,7 +565,7 @@ void Overlay::PositionDragHandle(int panelX, int panelY, int panelWidth, int pan
 }
 
 void Overlay::SavePanelPosition() {
-    if (!hwnd_) return;
+    if (!hwnd_ || previewMode_) return;
     RECT window{};
     if (!GetWindowRect(hwnd_, &window)) return;
     customPosition_ = POINT{window.left, window.top};
@@ -529,8 +600,10 @@ POINT Overlay::MapPoint(PointD point, RECT writing) const {
 
 void Overlay::PaintWritingSurface(HDC dc, int width, int height) {
     RECT writing = WritingRect(width, height);
-    const int radius = std::min(Scale(18), std::max(1, static_cast<int>(
-        std::min(writing.right - writing.left, writing.bottom - writing.top) / 3)));
+    const int writingWidth = std::max(1, static_cast<int>(writing.right - writing.left));
+    const int writingHeight = std::max(1, static_cast<int>(writing.bottom - writing.top));
+    const int requestedRadius = std::max(0, Scale(panelCornerRadius_));
+    const int radius = std::min(requestedRadius, std::min(writingWidth, writingHeight) / 2);
     FillRoundedRect(dc, writing, radius, theme_.surface, theme_.border, std::max(1, Scale(1)));
 }
 void Overlay::PaintInk(HDC dc, RECT writing) {
@@ -565,30 +638,19 @@ void Overlay::PaintCursor(HDC dc, RECT writing) {
     auto drawCursor = [&](const OverlayCursor& cursor, bool compact) {
         if (!cursor.visible) return;
         POINT point = MapPoint(cursor.position, writing);
-        const int radius = Scale(compact ? (cursor.pressed ? 11 : 9) : (cursor.pressed ? 14 : 11));
-        const int innerRadius = Scale(compact ? 4 : (cursor.pressed ? 6 : 4));
-        COLORREF ringColor = cursor.pressed ? theme_.accent : theme_.secondary;
+        const int baseRadius = compact ? 4 : (cursor.pressed ? 6 : 4);
+        const int radius = std::max(2, Scale(static_cast<int>(std::lround(
+            baseRadius * pointerSizePercent_ / 100.0))));
+        const int visiblePercent = std::clamp(100 - pointerTransparencyPercent_, 0, 100);
+        COLORREF dotColor = cursor.pressed ? theme_.accent : theme_.secondary;
+        if (visiblePercent < 100) dotColor = BlendColor(theme_.surface, dotColor, visiblePercent);
 
-        HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-        HPEN glowPen = CreatePen(PS_SOLID, std::max(1, Scale(2)), theme_.border);
-        HGDIOBJ oldPen = SelectObject(dc, glowPen);
-        Ellipse(dc, point.x - radius - Scale(2), point.y - radius - Scale(2),
-                point.x + radius + Scale(2), point.y + radius + Scale(2));
-        SelectObject(dc, oldPen);
-        DeleteObject(glowPen);
-
-        HPEN ringPen = CreatePen(PS_SOLID, std::max(1, Scale(2)), ringColor);
-        oldPen = SelectObject(dc, ringPen);
-        Ellipse(dc, point.x - radius, point.y - radius, point.x + radius, point.y + radius);
-        SelectObject(dc, oldPen);
-        DeleteObject(ringPen);
-
-        HBRUSH centerBrush = CreateSolidBrush(ringColor);
-        oldBrush = SelectObject(dc, centerBrush);
+        HBRUSH centerBrush = CreateSolidBrush(dotColor);
+        HGDIOBJ oldBrush = SelectObject(dc, centerBrush);
         HPEN centerPen = CreatePen(PS_NULL, 0, RGB(0, 0, 0));
-        oldPen = SelectObject(dc, centerPen);
-        Ellipse(dc, point.x - innerRadius, point.y - innerRadius,
-                point.x + innerRadius, point.y + innerRadius);
+        HGDIOBJ oldPen = SelectObject(dc, centerPen);
+        Ellipse(dc, point.x - radius, point.y - radius,
+                point.x + radius, point.y + radius);
         SelectObject(dc, oldPen);
         SelectObject(dc, oldBrush);
         DeleteObject(centerPen);
@@ -601,7 +663,7 @@ void Overlay::PaintCursor(HDC dc, RECT writing) {
     }
     drawCursor(cursor_, false);
 }void Overlay::PaintTargetStatusDot(HDC dc, RECT targetRect) {
-    if (targetLabel_.empty() || !hintFont_) return;
+    if (targetLabel_.empty() || !targetFont_) return;
 
     COLORREF dotColor = theme_.text;
     bool showDot = statusDot_ != OverlayStatusDot::none;
@@ -621,11 +683,11 @@ void Overlay::PaintCursor(HDC dc, RECT writing) {
 
     const std::wstring label = CompactTargetLabel(targetLabel_);
     SIZE textSize{};
-    HGDIOBJ oldFont = SelectObject(dc, hintFont_);
+    HGDIOBJ oldFont = SelectObject(dc, targetFont_);
     GetTextExtentPoint32W(dc, label.c_str(), static_cast<int>(label.size()), &textSize);
     SelectObject(dc, oldFont);
 
-    const int dotReserve = showDot ? Scale(12) : 0;
+    const int dotReserve = showDot ? Scale(14) : 0;
     const int maxTextWidth = std::max(1, static_cast<int>(targetRect.right - targetRect.left) - dotReserve);
     const int textWidth = std::min(static_cast<int>(textSize.cx), maxTextWidth);
     const int textLeft = targetRect.right - textWidth;
@@ -646,7 +708,7 @@ void Overlay::PaintCursor(HDC dc, RECT writing) {
     }
 
     RECT textRect{textLeft, targetRect.top, targetRect.right, targetRect.bottom};
-    DrawTextLine(dc, label, textRect, hintFont_, theme_.secondary,
+    DrawTextLine(dc, label, textRect, targetFont_, theme_.text,
                  DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 
@@ -673,6 +735,11 @@ void Overlay::Paint(HDC dc) {
     EnsureBackBuffer(dc, width, height);
     if (!backBufferDc_ || !backBufferBitmap_) return;
     HDC memory = backBufferDc_;
+    const int savedState = SaveDC(memory);
+    SetMapMode(memory, MM_ANISOTROPIC);
+    SetWindowExtEx(memory, width, height, nullptr);
+    SetViewportExtEx(memory, width * kSupersampleFactor,
+                     height * kSupersampleFactor, nullptr);
 
     FillRoundedRect(memory, client, Scale(panelCornerRadius_), theme_.window,
                     theme_.border, std::max(1, Scale(1)));
@@ -685,7 +752,7 @@ void Overlay::Paint(HDC dc) {
     const int rightEdge = width - contentInset;
     const int titleTop = Scale(5);
     const int titleBottom = Scale(25);
-    const int targetWidth = std::min(Scale(132), std::max(Scale(88), (width - contentInset * 2) / 2));
+    const int targetWidth = std::min(Scale(148), std::max(Scale(92), (width - contentInset * 2) / 2));
     RECT targetRect{std::max(contentInset, rightEdge - targetWidth), titleTop,
                     rightEdge, titleBottom};
     RECT titleRect{contentInset, titleTop,
@@ -788,9 +855,7 @@ void Overlay::Paint(HDC dc) {
     footerRight.left = footerLeft.right;
     const std::wstring footerHint = antiMistouchLocked_
         ? L"轻点触控板下方中央解锁"
-        : (!candidates_.empty()
-            ? L"1–9 选字 · Space 上屏"
-            : (busy_ ? L"正在识别…" : L"单指书写 · Esc 隐藏"));
+        : (busy_ ? L"正在识别…" : L"单指书写 · Esc 隐藏");
     DrawTextLine(memory, footerHint, footerLeft, hintFont_, quietText,
                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
@@ -805,7 +870,12 @@ void Overlay::Paint(HDC dc) {
                      DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
 
-    BitBlt(dc, 0, 0, width, height, memory, 0, 0, SRCCOPY);
+    GdiFlush();
+    RestoreDC(memory, savedState);
+    SetStretchBltMode(dc, HALFTONE);
+    SetBrushOrgEx(dc, 0, 0, nullptr);
+    StretchBlt(dc, 0, 0, width, height, memory, 0, 0,
+               width * kSupersampleFactor, height * kSupersampleFactor, SRCCOPY);
 }
 void Overlay::PaintDragHandle(HDC) {
     // Intentionally blank. The top-edge drag strip is kept nearly transparent.
@@ -833,30 +903,73 @@ LRESULT Overlay::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     case WM_ERASEBKGND:
         return 1;
     case WM_NCHITTEST:
-        return HTTRANSPARENT;
+        return previewMode_ ? HTCLIENT : HTTRANSPARENT;
+    case WM_SETCURSOR:
+        if (previewMode_ && LOWORD(lParam) == HTCLIENT) {
+            SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+            return TRUE;
+        }
+        break;
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
+    case WM_LBUTTONDOWN:
+        if (previewMode_) {
+            GetCursorPos(&dragStartCursor_);
+            GetWindowRect(hwnd_, &dragStartPanelRect_);
+            dragging_ = true;
+            SetCapture(hwnd_);
+            return 0;
+        }
+        break;
+    case WM_MOUSEMOVE:
+        if (previewMode_ && dragging_ && (wParam & MK_LBUTTON)) {
+            POINT cursor{};
+            GetCursorPos(&cursor);
+            const int x = dragStartPanelRect_.left + cursor.x - dragStartCursor_.x;
+            const int y = dragStartPanelRect_.top + cursor.y - dragStartCursor_.y;
+            SetWindowPos(hwnd_, HWND_TOPMOST, x, y, 0, 0,
+                         SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW);
+            return 0;
+        }
+        break;
+    case WM_LBUTTONUP:
+        if (previewMode_ && dragging_) {
+            dragging_ = false;
+            if (GetCapture() == hwnd_) ReleaseCapture();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return 0;
+        }
+        break;
+    case WM_CAPTURECHANGED:
+        if (previewMode_ && dragging_) {
+            dragging_ = false;
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+        break;
     case WM_THEMECHANGED:
     case WM_SETTINGCHANGE:
     case WM_SYSCOLORCHANGE:
         RefreshTheme();
         if (titleFont_) {
             DeleteObject(titleFont_);
+            DeleteObject(targetFont_);
             DeleteObject(candidateFont_);
             DeleteObject(bodyFont_);
             DeleteObject(hintFont_);
-            titleFont_ = candidateFont_ = bodyFont_ = hintFont_ = nullptr;
+            titleFont_ = targetFont_ = candidateFont_ = bodyFont_ = hintFont_ = nullptr;
         }
         InvalidateRect(hwnd_, nullptr, FALSE);
         if (dragHwnd_) InvalidateRect(dragHwnd_, nullptr, FALSE);
-        return 0;    case WM_DPICHANGED:
+        return 0;
+    case WM_DPICHANGED:
         dpi_ = HIWORD(wParam);
         if (titleFont_) {
             DeleteObject(titleFont_);
+            DeleteObject(targetFont_);
             DeleteObject(candidateFont_);
             DeleteObject(bodyFont_);
             DeleteObject(hintFont_);
-            titleFont_ = candidateFont_ = bodyFont_ = hintFont_ = nullptr;
+            titleFont_ = targetFont_ = candidateFont_ = bodyFont_ = hintFont_ = nullptr;
         }
         PositionWindow();
         return 0;
@@ -865,6 +978,7 @@ LRESULT Overlay::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     default:
         return DefWindowProcW(hwnd_, message, wParam, lParam);
     }
+    return DefWindowProcW(hwnd_, message, wParam, lParam);
 }
 
 LRESULT CALLBACK Overlay::DragWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {

@@ -52,6 +52,7 @@ function(configure_touchwrite_target target output_name)
         comctl32
         hid
         dwmapi
+        uxtheme
         psapi
         ole32
         oleaut32

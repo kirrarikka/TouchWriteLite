@@ -7,7 +7,8 @@ class SettingsDialog {
 public:
     struct Callbacks {
         std::function<void(HWND)> created;
-        std::function<void(int, int, int)> appearanceChanged;
+        std::function<void(int, int, int, int, int)> appearanceChanged;
+        std::function<void(ThemeMode)> themeChanged;
         std::function<void()> closed;
     };
 

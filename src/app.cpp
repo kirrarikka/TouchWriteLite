@@ -198,6 +198,7 @@ std::optional<std::wstring> GetClipboardText(HWND owner) {
 
 App::App(HINSTANCE instance) : instance_(instance) {
     settings_ = SettingsStore::Load();
+    overlay_.SetThemeMode(settings_.themeMode);
     actualHotkeyModifiers_ = settings_.hotkeyModifiers;
     actualHotkeyVirtualKey_ = settings_.hotkeyVirtualKey;
 }
@@ -327,6 +328,11 @@ bool App::ApplySettings(const AppSettings& candidate, std::wstring* error) {
                                                     kMaxPanelTransparencyPercent);
     requested.panelCornerRadius = std::clamp(requested.panelCornerRadius,
                                              kMinPanelCornerRadius, kMaxPanelCornerRadius);
+    requested.pointerSizePercent = std::clamp(requested.pointerSizePercent,
+                                              kMinPointerSizePercent, kMaxPointerSizePercent);
+    requested.pointerTransparencyPercent = std::clamp(requested.pointerTransparencyPercent,
+                                                       kMinPointerTransparencyPercent,
+                                                       kMaxPointerTransparencyPercent);
     if (!requested.hotkeyVirtualKey || requested.hotkeyVirtualKey > 0xFF) {
         if (error) *error = L"\u8BF7\u9009\u62E9\u4E00\u4E2A\u6709\u6548\u7684\u5FEB\u6377\u952E\u3002";
         return false;
@@ -348,6 +354,7 @@ bool App::ApplySettings(const AppSettings& candidate, std::wstring* error) {
     }
 
     settings_ = requested;
+    overlay_.SetThemeMode(settings_.themeMode);
     if (!SettingsStore::Save(settings_)) {
         ShowBalloon(L"\u8BBE\u7F6E\u672A\u4FDD\u5B58",
                     L"\u8BBE\u7F6E\u5DF2\u751F\u6548\uFF0C\u4F46\u65E0\u6CD5\u5199\u5165\u6CE8\u518C\u8868\u3002",
@@ -358,7 +365,11 @@ bool App::ApplySettings(const AppSettings& candidate, std::wstring* error) {
                     L" scale=" + std::to_wstring(settings_.panelScalePercent) +
                     L"% transparency=" + std::to_wstring(settings_.panelTransparencyPercent) +
                     L"% corner=" + std::to_wstring(settings_.panelCornerRadius) +
+                    L" pointerSize=" + std::to_wstring(settings_.pointerSizePercent) +
+                    L"% pointerTransparency=" + std::to_wstring(settings_.pointerTransparencyPercent) +
+                    L"%" +
                     L" autoCommitMs=" + std::to_wstring(settings_.autoCommitDelayMs) +
+                    L" theme=" + std::to_wstring(static_cast<int>(settings_.themeMode)) +
                     L" antiMistouch=" + std::to_wstring(settings_.antiMistouchEnabled));
     return true;
 }
@@ -578,8 +589,13 @@ void App::ShowSettings() {
 
     SettingsDialog::Callbacks callbacks;
     callbacks.created = [this](HWND dialog) { StartSettingsPreview(dialog); };
-    callbacks.appearanceChanged = [this](int scalePercent, int transparencyPercent, int cornerRadius) {
-        UpdateSettingsPreview(scalePercent, transparencyPercent, cornerRadius);
+    callbacks.appearanceChanged = [this](int scalePercent, int transparencyPercent, int cornerRadius,
+                                         int pointerSizePercent, int pointerTransparencyPercent) {
+        UpdateSettingsPreview(scalePercent, transparencyPercent, cornerRadius,
+                              pointerSizePercent, pointerTransparencyPercent);
+    };
+    callbacks.themeChanged = [this](ThemeMode mode) {
+        overlay_.SetThemeMode(mode);
     };
     callbacks.closed = [this] { StopSettingsPreview(); };
 
@@ -618,8 +634,10 @@ void App::StartSettingsPreview(HWND dialog) {
     if (!dialog || !hwnd_) return;
     settingsPreviewDialog_ = dialog;
     std::wstring error;
+    overlay_.SetThemeMode(settings_.themeMode);
     overlay_.SetAppearance(settings_.panelScalePercent, settings_.panelTransparencyPercent,
-                           settings_.panelCornerRadius);
+                           settings_.panelCornerRadius, settings_.pointerSizePercent,
+                           settings_.pointerTransparencyPercent);
     if (!overlay_.Create(&error)) {
         settingsPreviewDialog_ = nullptr;
         WriteStartupLog(L"settings preview create failed: " + error);
@@ -670,10 +688,11 @@ void App::PlaceSettingsPreview(HWND dialog) {
                  SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
-void App::UpdateSettingsPreview(int scalePercent, int transparencyPercent, int cornerRadius) {
+void App::UpdateSettingsPreview(int scalePercent, int transparencyPercent, int cornerRadius,
+                                int pointerSizePercent, int pointerTransparencyPercent) {
     if (!overlay_.Handle()) return;
-    overlay_.SetAppearance(scalePercent, transparencyPercent, cornerRadius);
-    PlaceSettingsPreview(settingsPreviewDialog_);
+    overlay_.SetAppearance(scalePercent, transparencyPercent, cornerRadius,
+                           pointerSizePercent, pointerTransparencyPercent);
 }
 
 void App::StopSettingsPreview() {
@@ -692,6 +711,7 @@ void App::ShowAbout() {
     text += L"面板大小：" + std::to_wstring(settings_.panelScalePercent) + L"%  透明度：" +
             std::to_wstring(settings_.panelTransparencyPercent) + L"%\n";
     text += L"圆角：" + std::to_wstring(settings_.panelCornerRadius) + L" px\n";
+    text += L"\u4E3B\u9898\uFF1A" + std::wstring(ThemeModeText(settings_.themeMode)) + L"\n";
     text += L"停止书写后自动输入第一个候选，继续书写不会关闭面板。\n";
     text += L"按空格可立即确认，Esc 取消。\n\n";
     text += L"识别引擎：Windows 自带手写识别器\n";
@@ -724,8 +744,10 @@ bool App::BeginWriting() {
         ShowBalloon(L"无法锁定触控板", L"键盘/鼠标输入挂接失败。", NIIF_ERROR);
         return false;
     }
+    overlay_.SetThemeMode(settings_.themeMode);
     overlay_.SetAppearance(settings_.panelScalePercent, settings_.panelTransparencyPercent,
-                           settings_.panelCornerRadius);
+                           settings_.panelCornerRadius, settings_.pointerSizePercent,
+                           settings_.pointerTransparencyPercent);
     if (!overlay_.Create(&error)) {
         inputLock_.Disable();
         recognizer_.Stop();

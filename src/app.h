@@ -77,7 +77,8 @@ private:
     void ShowSettings();
     void StartSettingsPreview(HWND dialog);
     void PlaceSettingsPreview(HWND dialog);
-    void UpdateSettingsPreview(int scalePercent, int transparencyPercent, int cornerRadius);
+    void UpdateSettingsPreview(int scalePercent, int transparencyPercent, int cornerRadius,
+                               int pointerSizePercent, int pointerTransparencyPercent);
     void StopSettingsPreview();
     void ShowAbout();
 

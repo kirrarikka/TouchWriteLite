@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common.h"
+#include "settings.h"
 
 struct OverlayCursor {
     bool visible{};
@@ -46,7 +47,9 @@ public:
     void ShowPreview();
     void Hide();
     void Update(OverlayView view);
-    void SetAppearance(int scalePercent, int transparencyPercent, int cornerRadius);
+    void SetAppearance(int scalePercent, int transparencyPercent, int cornerRadius,
+                       int pointerSizePercent, int pointerTransparencyPercent);
+    void SetThemeMode(ThemeMode mode);
 
     HWND Handle() const { return hwnd_; }
     HWND DragHandle() const { return dragHwnd_; }
@@ -113,6 +116,7 @@ private:
     uint64_t lastRawSampleTick_{};
     uint64_t panelShownTick_{};
     HFONT titleFont_{};
+    HFONT targetFont_{};
     HFONT candidateFont_{};
     HFONT bodyFont_{};
     HFONT hintFont_{};
@@ -122,6 +126,7 @@ private:
     int backBufferWidth_{};
     int backBufferHeight_{};
     ThemeColors theme_;
+    ThemeMode themeMode_{ThemeMode::system};
     bool darkTheme_{};
     bool highContrast_{};
     bool themeReady_{};
@@ -129,6 +134,8 @@ private:
     int panelScalePercent_{79};
     int panelTransparencyPercent_{10};
     int panelCornerRadius_{24};
+    int pointerSizePercent_{kDefaultPointerSizePercent};
+    int pointerTransparencyPercent_{kDefaultPointerTransparencyPercent};
     double layoutScale_{1.0};
     bool hasCustomPosition_{};
     POINT customPosition_{};

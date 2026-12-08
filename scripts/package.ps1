@@ -10,8 +10,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root 'dist'
 $app = Join-Path $dist 'TouchWriteLite.exe'
-$version = '1.0.0'
-$setupName = "TouchWriteLite-Setup-$version.exe"
+$setupName = 'TouchWriteLite-Setup.exe'
 
 if ($PfxPath -and $CertificateThumbprint) {
     throw 'Use either -PfxPath or -CertificateThumbprint, not both.'

@@ -21,7 +21,10 @@ AppSettings SettingsStore::Load() {
         settings.panelScalePercent = static_cast<int>(ReadDword(key, L"PanelScalePercent", settings.panelScalePercent));
         settings.panelTransparencyPercent = static_cast<int>(ReadDword(key, L"PanelTransparencyPercent", settings.panelTransparencyPercent));
         settings.panelCornerRadius = static_cast<int>(ReadDword(key, L"PanelCornerRadius", settings.panelCornerRadius));
+        settings.pointerSizePercent = static_cast<int>(ReadDword(key, L"PointerSizePercent", settings.pointerSizePercent));
+        settings.pointerTransparencyPercent = static_cast<int>(ReadDword(key, L"PointerTransparencyPercent", settings.pointerTransparencyPercent));
         settings.autoCommitDelayMs = static_cast<int>(ReadDword(key, L"AutoCommitDelayMs", settings.autoCommitDelayMs));
+        settings.themeMode = NormalizeThemeMode(static_cast<int>(ReadDword(key, L"ThemeMode", static_cast<DWORD>(settings.themeMode))));
         settings.antiMistouchEnabled = ReadDword(key, L"AntiMistouchEnabled", 0) != 0;
         settings.showTrayHints = ReadDword(key, L"ShowTrayHints", 1) != 0;
         RegCloseKey(key);
@@ -34,6 +37,11 @@ AppSettings SettingsStore::Load() {
                                                   kMinPanelTransparencyPercent, kMaxPanelTransparencyPercent);
     settings.panelCornerRadius = std::clamp(settings.panelCornerRadius,
                                             kMinPanelCornerRadius, kMaxPanelCornerRadius);
+    settings.pointerSizePercent = std::clamp(settings.pointerSizePercent,
+                                             kMinPointerSizePercent, kMaxPointerSizePercent);
+    settings.pointerTransparencyPercent = std::clamp(settings.pointerTransparencyPercent,
+                                                      kMinPointerTransparencyPercent,
+                                                      kMaxPointerTransparencyPercent);
     settings.autoCommitDelayMs = std::clamp(settings.autoCommitDelayMs,
                                             kMinAutoCommitDelayMs, kMaxAutoCommitDelayMs);
     return settings;
@@ -52,14 +60,23 @@ bool SettingsStore::Save(const AppSettings& settings) {
                                                      kMinPanelTransparencyPercent, kMaxPanelTransparencyPercent);
     normalized.panelCornerRadius = std::clamp(normalized.panelCornerRadius,
                                               kMinPanelCornerRadius, kMaxPanelCornerRadius);
+    normalized.pointerSizePercent = std::clamp(normalized.pointerSizePercent,
+                                               kMinPointerSizePercent, kMaxPointerSizePercent);
+    normalized.pointerTransparencyPercent = std::clamp(normalized.pointerTransparencyPercent,
+                                                        kMinPointerTransparencyPercent,
+                                                        kMaxPointerTransparencyPercent);
     normalized.autoCommitDelayMs = std::clamp(normalized.autoCommitDelayMs,
                                               kMinAutoCommitDelayMs, kMaxAutoCommitDelayMs);
+    normalized.themeMode = NormalizeThemeMode(static_cast<int>(normalized.themeMode));
     DWORD modifiers = normalized.hotkeyModifiers;
     DWORD vk = normalized.hotkeyVirtualKey;
     DWORD scale = static_cast<DWORD>(normalized.panelScalePercent);
     DWORD transparency = static_cast<DWORD>(normalized.panelTransparencyPercent);
     DWORD cornerRadius = static_cast<DWORD>(normalized.panelCornerRadius);
+    DWORD pointerSize = static_cast<DWORD>(normalized.pointerSizePercent);
+    DWORD pointerTransparency = static_cast<DWORD>(normalized.pointerTransparencyPercent);
     DWORD autoCommitDelay = static_cast<DWORD>(normalized.autoCommitDelayMs);
+    DWORD themeMode = static_cast<DWORD>(normalized.themeMode);
     DWORD antiMistouch = normalized.antiMistouchEnabled ? 1 : 0;
     DWORD hints = normalized.showTrayHints ? 1 : 0;
 
@@ -69,7 +86,10 @@ bool SettingsStore::Save(const AppSettings& settings) {
     ok = RegSetValueExW(key, L"PanelScalePercent", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&scale), sizeof(scale)) == ERROR_SUCCESS && ok;
     ok = RegSetValueExW(key, L"PanelTransparencyPercent", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&transparency), sizeof(transparency)) == ERROR_SUCCESS && ok;
     ok = RegSetValueExW(key, L"PanelCornerRadius", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&cornerRadius), sizeof(cornerRadius)) == ERROR_SUCCESS && ok;
+    ok = RegSetValueExW(key, L"PointerSizePercent", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&pointerSize), sizeof(pointerSize)) == ERROR_SUCCESS && ok;
+    ok = RegSetValueExW(key, L"PointerTransparencyPercent", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&pointerTransparency), sizeof(pointerTransparency)) == ERROR_SUCCESS && ok;
     ok = RegSetValueExW(key, L"AutoCommitDelayMs", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&autoCommitDelay), sizeof(autoCommitDelay)) == ERROR_SUCCESS && ok;
+    ok = RegSetValueExW(key, L"ThemeMode", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&themeMode), sizeof(themeMode)) == ERROR_SUCCESS && ok;
     ok = RegSetValueExW(key, L"AntiMistouchEnabled", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&antiMistouch), sizeof(antiMistouch)) == ERROR_SUCCESS && ok;
     ok = RegSetValueExW(key, L"ShowTrayHints", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&hints), sizeof(hints)) == ERROR_SUCCESS && ok;
 

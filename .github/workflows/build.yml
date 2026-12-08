@@ -30,6 +30,6 @@ jobs:
           name: TouchWriteLite-windows-x64
           path: |
             dist/TouchWriteLite.exe
-            dist/TouchWriteLite-Setup-1.0.0.exe
-            dist/TouchWriteLite-Setup-1.0.0.exe.sha256.txt
+            dist/TouchWriteLite-Setup.exe
+            dist/TouchWriteLite-Setup.exe.sha256.txt
           if-no-files-found: error

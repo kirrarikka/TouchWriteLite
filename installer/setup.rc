@@ -26,7 +26,7 @@ BEGIN
             VALUE "FileDescription", "TouchWrite Lite 安装程序"
             VALUE "FileVersion", "1.0.0.0"
             VALUE "InternalName", "TouchWriteLiteSetup"
-            VALUE "OriginalFilename", "TouchWriteLite-Setup-1.0.0.exe"
+            VALUE "OriginalFilename", "TouchWriteLite-Setup.exe"
             VALUE "ProductName", "TouchWrite Lite"
             VALUE "ProductVersion", "1.0.0.0"
             VALUE "LegalCopyright", "MIT License"
