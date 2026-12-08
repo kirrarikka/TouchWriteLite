@@ -21,37 +21,6 @@ TouchWrite Lite 面向 Windows Precision Touchpad，用单指在触控板上直�
 - 面板隐藏时不占用触控板原始输入，系统原有触控板功能保持原样
 - 设置窗口使用 Windows 原生控件，关闭时自动保存
 
-## 安装
-
-发布版是单文件安装包：`TouchWriteLite-Setup-1.0.0.exe`。
-
-1. 双击安装包，在安装界面直接编辑安装位置，或点击“浏览…”选择其它文件夹。
-2. 按当前用户安装，不需要管理员权限；默认位置为 `%LOCALAPPDATA%\Programs\TouchWriteLite`。
-3. 自动创建开始菜单快捷方式；桌面快捷方式可在安装界面取消。
-4. 可从 Windows“设置 → 应用 → 已安装的应用”卸载。卸载会删除程序文件、快捷方式和个人设置。
-
-卸载会清理开始菜单/桌面快捷方式、开机启动项、Windows“应用和功能”注册信息、`HKCU\Software\TouchWriteLite` 个人设置，以及安装目录中的程序文件。若安装目录没有任何用户自行放入的文件，目录也会一并移除；为避免误删，用户另外放入的文件不会被删除。正常使用不会生成诊断日志，只有设置环境变量 `TOUCHWRITE_DEBUG=1` 进行排查时才会写入临时目录。
-
-当前构建未附带受信任的数字签名，因此分享后首次运行时 Windows SmartScreen 可能显示“未知发布者”。
-
-### 数字签名
-
-要消除“未知发布者”，需要从受信任的证书颁发机构购买 **代码签名证书**（Code Signing Certificate），普通网站 SSL 证书不能用于给 exe 签名。DigiCert、Sectigo、SSL.com、GlobalSign 等均提供此类证书；Microsoft Trusted Signing 也可作为云端签名方案。
-
-拿到 PFX 证书或把证书安装到当前用户证书库后，可使用打包脚本直接签名：
-
-~~~~powershell
-# PFX 文件，脚本会安全提示输入密码
-.\scripts\package.ps1 -PfxPath .\TouchWriteLite-CodeSigning.pfx
-
-# 或使用已安装证书的 SHA-1 指纹
-.\scripts\package.ps1 -CertificateThumbprint 0123456789ABCDEF0123456789ABCDEF01234567
-~~~~
-
-脚本会先签名应用，再把应用嵌入安装包，最后签名安装包，并使用时间戳服务器，保证证书到期后已有签名仍然有效。
-
-自签名证书只适合内部测试：接收方必须手动把证书导入“受信任的根证书颁发机构”，否则仍会出现未知发布者或安全警告，不适合公开分享。即使使用受信任证书，新发布文件也可能需要累积少量 SmartScreen 信誉。
-
 ## 特性
 
 - 原生 Win32 + GDI，单文件、无运行库依赖；设置窗口使用系统原生控件
@@ -123,22 +92,6 @@ HKEY_CURRENT_USER\Software\TouchWriteLite
 - 已安装中文手写识别语言功能：
   - 设置 → 时间和语言 → 语言和区域 → 中文(简体) → 语言选项 → 手写
 - 如果要在以管理员身份运行的窗口里输入，TouchWrite Lite 也需要以管理员身份运行
-
-## 限制
-
-- 主面板不拦截点击，只有顶部约 22 px 的隐形拖动区域用于移动面板，鼠标保持普通箭头。
-- 手指接触触控板时，系统指针会被临时冻结；所有手指松开后恢复。
-- 部分浏览器或游戏可能使用独占输入，无法接收 SendInput 文本。
-- 当前构建未附带受信任的数字签名，Windows SmartScreen 可能提示“未知发布者”；可按上文配置代码签名证书后重新打包。
-
-## 诊断
-
-~~~~text
-TouchWriteLite.exe --diag %TEMP%\TouchWriteLite-diag.txt
-TouchWriteLite.exe --selftest %TEMP%\TouchWriteLite-selftest.txt
-~~~~
-
---diag 会输出触控板设备、HID 坐标范围/按钮能力、宽高比、识别器和合成笔迹识别结果。
 
 ## 从源码构建
 
