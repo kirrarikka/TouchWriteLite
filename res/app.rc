@@ -1,0 +1,75 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include "resource.h"
+
+101 ICON "app.ico"
+1 RT_MANIFEST "app.manifest"
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404B0"
+        BEGIN
+            VALUE "CompanyName", "TouchWrite Lite"
+            VALUE "FileDescription", "TouchWrite Lite 触控板手写输入"
+            VALUE "FileVersion", "1.0.0.0"
+            VALUE "InternalName", "TouchWriteLite"
+            VALUE "OriginalFilename", "TouchWriteLite.exe"
+            VALUE "ProductName", "TouchWrite Lite"
+            VALUE "ProductVersion", "1.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0804, 1200
+    END
+END
+
+
+IDD_SETTINGS DIALOGEX 0, 0, 268, 370
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "设置（关闭时自动保存）"
+FONT 9, "Segoe UI", 400, 0, 0x0
+BEGIN
+    LTEXT "呼出方式：仅快捷键（不处理任何触控板手势）", IDC_STATIC, 16, 12, 236, 10
+
+    LTEXT "呼出快捷键", IDC_HOTKEY_LABEL, 16, 30, 120, 10
+    EDITTEXT IDC_HOTKEY_EDIT, 16, 42, 236, 22, ES_CENTER | ES_READONLY | WS_TABSTOP | WS_BORDER
+    LTEXT "单击文本框，然后按下新的组合键。", IDC_STATIC, 16, 69, 236, 10
+    LTEXT "支持 Ctrl / Alt / Shift / Win + 其他键，或者 F1-F24。", IDC_STATIC, 16, 81, 236, 10
+
+    LTEXT "面板大小", IDC_PANEL_SIZE_LABEL, 16, 99, 120, 10
+    LTEXT "90%", IDC_PANEL_SIZE_VALUE, 200, 99, 52, 10, SS_RIGHT
+    CONTROL "", IDC_PANEL_SIZE, "msctls_trackbar32", TBS_AUTOTICKS | TBS_HORZ | WS_TABSTOP, 12, 111, 244, 22
+
+    LTEXT "透明度", IDC_PANEL_TRANSPARENCY_LABEL, 16, 137, 120, 10
+    LTEXT "10%", IDC_PANEL_TRANSPARENCY_VALUE, 200, 137, 52, 10, SS_RIGHT
+    CONTROL "", IDC_PANEL_TRANSPARENCY, "msctls_trackbar32", TBS_AUTOTICKS | TBS_HORZ | WS_TABSTOP, 12, 149, 244, 22
+    LTEXT "数值越大，面板越透明。", IDC_STATIC, 16, 173, 236, 10
+
+    LTEXT "圆角", IDC_PANEL_CORNER_LABEL, 16, 191, 120, 10
+    LTEXT "24 px", IDC_PANEL_CORNER_VALUE, 200, 191, 52, 10, SS_RIGHT
+    CONTROL "", IDC_PANEL_CORNER, "msctls_trackbar32", TBS_AUTOTICKS | TBS_HORZ | WS_TABSTOP, 12, 203, 244, 22
+    LTEXT "0 = 直角；最大可调至 64 px。", IDC_STATIC, 16, 227, 236, 10
+
+    LTEXT "自动确认", IDC_AUTO_COMMIT_LABEL, 16, 245, 120, 10
+    LTEXT "1.2 秒", IDC_AUTO_COMMIT_VALUE, 200, 245, 52, 10, SS_RIGHT
+    CONTROL "", IDC_AUTO_COMMIT_DELAY, "msctls_trackbar32", TBS_AUTOTICKS | TBS_HORZ | WS_TABSTOP, 12, 257, 244, 22
+    LTEXT "停止书写后自动输入第一个候选；继续书写会重新计时。", IDC_STATIC, 16, 281, 236, 10
+
+    CHECKBOX "开启防误触（键盘输入后暂停手写）", IDC_ANTI_MISTOUCH, 16, 296, 236, 12, BS_AUTOCHECKBOX | WS_TABSTOP
+    LTEXT "键盘输入后暂停手写；单指轻点下方中央解锁。", IDC_STATIC, 16, 310, 236, 10
+
+    LTEXT "修改后直接关闭窗口即可，设置会自动保存。", IDC_STATIC, 16, 326, 236, 10
+
+    PUSHBUTTON "恢复默认", IDC_RESET_HOTKEY, 16, 340, 68, 24
+    DEFPUSHBUTTON "关闭并保存", IDOK, 158, 340, 95, 24
+END

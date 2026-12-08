@@ -1,0 +1,62 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include "setup_resource.h"
+
+IDI_APP_ICON ICON "../res/app.ico"
+1 RT_MANIFEST "setup.manifest"
+
+IDR_APP_PAYLOAD RCDATA "payload\\TouchWriteLite.exe"
+IDR_LICENSE RCDATA "../LICENSE"
+IDR_README RCDATA "../README.md"
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404B0"
+        BEGIN
+            VALUE "CompanyName", "TouchWrite Lite contributors"
+            VALUE "FileDescription", "TouchWrite Lite 安装程序"
+            VALUE "FileVersion", "1.0.0.0"
+            VALUE "InternalName", "TouchWriteLiteSetup"
+            VALUE "OriginalFilename", "TouchWriteLite-Setup-1.0.0.exe"
+            VALUE "ProductName", "TouchWrite Lite"
+            VALUE "ProductVersion", "1.0.0.0"
+            VALUE "LegalCopyright", "MIT License"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0804, 1200
+    END
+END
+
+IDD_INSTALLER DIALOGEX 0, 0, 340, 218
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "TouchWrite Lite 安装程序"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    ICON IDI_APP_ICON, IDC_APP_ICON, 18, 16, 32, 32
+    LTEXT "TouchWrite Lite", IDC_TITLE, 64, 13, 250, 21, SS_LEFT | SS_NOPREFIX
+    LTEXT "触控板手写输入 · 原生、轻量、无需运行库", IDC_SUBTITLE, 65, 37, 250, 12
+    LTEXT "为当前用户安装，不需要管理员权限；安装位置可以更改。", IDC_INSTALL_SCOPE, 20, 63, 300, 12
+
+    LTEXT "", -1, 18, 83, 304, 2, SS_ETCHEDHORZ
+    LTEXT "安装位置（可编辑）", IDC_LOCATION_LABEL, 20, 94, 300, 11
+    EDITTEXT IDC_LOCATION_EDIT, 20, 107, 236, 15, ES_AUTOHSCROLL | WS_TABSTOP | WS_BORDER
+    PUSHBUTTON "浏览…", IDC_BROWSE, 264, 106, 58, 18
+
+    CONTROL "创建桌面快捷方式", IDC_DESKTOP_SHORTCUT, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 20, 132, 300, 13
+    CONTROL "安装完成后启动 TouchWrite Lite", IDC_LAUNCH_AFTER, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 20, 150, 300, 13
+
+    LTEXT "准备就绪。", IDC_STATUS, 20, 173, 300, 12
+    DEFPUSHBUTTON "安装", IDC_INSTALL_BUTTON, 176, 188, 74, 24
+    PUSHBUTTON "取消", IDCANCEL, 258, 188, 64, 24
+END

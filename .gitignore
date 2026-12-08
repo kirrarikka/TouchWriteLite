@@ -1,0 +1,17 @@
+# Build output
+/build/
+/dist/
+/installer/payload/
+
+# Visual Studio / CMake user files
+.vs/
+*.user
+*.suo
+*.VC.db
+CMakeUserPresets.json
+
+# Debug logs
+*.log
+
+# Local automation data
+/.edge-*
