@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(TouchWriteLite VERSION 1.0.0 LANGUAGES CXX RC)
+project(TouchWriteLite VERSION 1.0.1 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -48,6 +48,7 @@ function(configure_touchwrite_target target output_name)
         user32
         shell32
         gdi32
+        gdiplus
         advapi32
         comctl32
         hid

@@ -97,7 +97,7 @@ function Invoke-CodeSign([string]$filePath) {
 
 $running = Get-Process TouchWriteLite -ErrorAction SilentlyContinue
 $wasRunning = $running -and ($running.Path -like "$dist*")
-if (Test-Path -LiteralPath $app) {
+if ($wasRunning -and (Test-Path -LiteralPath $app)) {
     & $app --quit 2>$null
     Start-Sleep -Milliseconds 350
 }

@@ -10,8 +10,8 @@ IDR_LICENSE RCDATA "../LICENSE"
 IDR_README RCDATA "../README.md"
 
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 1,0,1,0
+PRODUCTVERSION 1,0,1,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS VOS_NT_WINDOWS32
@@ -24,11 +24,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "TouchWrite Lite contributors"
             VALUE "FileDescription", "TouchWrite Lite 安装程序"
-            VALUE "FileVersion", "1.0.0.0"
+            VALUE "FileVersion", "1.0.1.0"
             VALUE "InternalName", "TouchWriteLiteSetup"
             VALUE "OriginalFilename", "TouchWriteLite-Setup.exe"
             VALUE "ProductName", "TouchWrite Lite"
-            VALUE "ProductVersion", "1.0.0.0"
+            VALUE "ProductVersion", "1.0.1.0"
             VALUE "LegalCopyright", "MIT License"
         END
     END

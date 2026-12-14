@@ -1,5 +1,7 @@
 #include "overlay.h"
 
+#include <objidl.h>
+#include <gdiplus.h>
 #include <dwmapi.h>
 #include <shellscalingapi.h>
 
@@ -8,7 +10,6 @@
 namespace {
 constexpr int kBaseWidth = 385;
 constexpr int kBaseHeight = 238;
-constexpr int kSupersampleFactor = 2;
 constexpr wchar_t kDragClass[] = L"TouchWriteLite.OverlayDrag";
 constexpr int kDragAreaHeight = 22;
 
@@ -61,14 +62,6 @@ bool FontFamilyExists(const wchar_t* family) {
     return found;
 }
 
-HPEN CreateRoundPen(COLORREF color, int width) {
-    LOGBRUSH brush{};
-    brush.lbStyle = BS_SOLID;
-    brush.lbColor = color;
-    return ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND | PS_JOIN_ROUND,
-                        static_cast<DWORD>(std::max(1, width)), &brush, 0, nullptr);
-}
-
 COLORREF BlendColor(COLORREF from, COLORREF to, int percent) {
     const int amount = std::clamp(percent, 0, 100);
     const auto mix = [amount](BYTE a, BYTE b) {
@@ -80,21 +73,86 @@ COLORREF BlendColor(COLORREF from, COLORREF to, int percent) {
                mix(GetBValue(from), GetBValue(to)));
 }
 
+Gdiplus::Color VectorColor(COLORREF color, BYTE alpha = 255) {
+    return Gdiplus::Color(alpha, GetRValue(color), GetGValue(color), GetBValue(color));
+}
+
+void ConfigureVectorGraphics(Gdiplus::Graphics& graphics) {
+    graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+    graphics.SetCompositingQuality(Gdiplus::CompositingQualityHighQuality);
+    graphics.SetCompositingMode(Gdiplus::CompositingModeSourceOver);
+}
+
+void AddRoundedRectPath(Gdiplus::GraphicsPath& path, const Gdiplus::RectF& rect, float radius) {
+    const float limited = std::clamp(radius, 0.0f, std::min(rect.Width, rect.Height) / 2.0f);
+    if (limited <= 0.01f) {
+        path.AddRectangle(rect);
+        return;
+    }
+    const float diameter = limited * 2.0f;
+    path.StartFigure();
+    path.AddArc(rect.X, rect.Y, diameter, diameter, 180.0f, 90.0f);
+    path.AddArc(rect.GetRight() - diameter, rect.Y, diameter, diameter, 270.0f, 90.0f);
+    path.AddArc(rect.GetRight() - diameter, rect.GetBottom() - diameter,
+                diameter, diameter, 0.0f, 90.0f);
+    path.AddArc(rect.X, rect.GetBottom() - diameter, diameter, diameter, 90.0f, 90.0f);
+    path.CloseFigure();
+}
+
 void FillRoundedRect(HDC dc, RECT rect, int radius, COLORREF fill,
                      COLORREF border, int borderWidth = 1) {
     if (!dc || rect.right <= rect.left || rect.bottom <= rect.top) return;
-    HBRUSH brush = CreateSolidBrush(fill);
-    HPEN pen = borderWidth > 0
-        ? CreatePen(PS_SOLID, std::max(1, borderWidth), border)
-        : static_cast<HPEN>(GetStockObject(NULL_PEN));
-    HGDIOBJ oldBrush = SelectObject(dc, brush);
-    HGDIOBJ oldPen = SelectObject(dc, pen);
-    const int diameter = std::max(0, radius) * 2;
-    RoundRect(dc, rect.left, rect.top, rect.right, rect.bottom, diameter, diameter);
-    SelectObject(dc, oldPen);
-    SelectObject(dc, oldBrush);
-    if (borderWidth > 0) DeleteObject(pen);
-    DeleteObject(brush);
+    Gdiplus::Graphics graphics(dc);
+    if (graphics.GetLastStatus() != Gdiplus::Ok) {
+        HBRUSH brush = CreateSolidBrush(fill);
+        HPEN pen = borderWidth > 0 ? CreatePen(PS_SOLID, std::max(1, borderWidth), border)
+                                   : static_cast<HPEN>(GetStockObject(NULL_PEN));
+        HGDIOBJ oldBrush = SelectObject(dc, brush);
+        HGDIOBJ oldPen = SelectObject(dc, pen);
+        const int diameter = std::max(0, radius) * 2;
+        RoundRect(dc, rect.left, rect.top, rect.right, rect.bottom, diameter, diameter);
+        SelectObject(dc, oldPen);
+        SelectObject(dc, oldBrush);
+        if (borderWidth > 0) DeleteObject(pen);
+        DeleteObject(brush);
+        return;
+    }
+
+    ConfigureVectorGraphics(graphics);
+    Gdiplus::GraphicsPath path;
+    const Gdiplus::RectF bounds(static_cast<float>(rect.left), static_cast<float>(rect.top),
+                                static_cast<float>(rect.right - rect.left),
+                                static_cast<float>(rect.bottom - rect.top));
+    AddRoundedRectPath(path, bounds, static_cast<float>(radius));
+    Gdiplus::SolidBrush fillBrush(VectorColor(fill));
+    graphics.FillPath(&fillBrush, &path);
+    if (borderWidth > 0) {
+        Gdiplus::Pen borderPen(VectorColor(border), static_cast<float>(std::max(1, borderWidth)));
+        borderPen.SetAlignment(Gdiplus::PenAlignmentInset);
+        graphics.DrawPath(&borderPen, &path);
+    }
+}
+
+void FillCircle(HDC dc, int centerX, int centerY, int radius, COLORREF fill, BYTE alpha = 255) {
+    if (!dc || radius <= 0) return;
+    Gdiplus::Graphics graphics(dc);
+    if (graphics.GetLastStatus() != Gdiplus::Ok) {
+        HBRUSH brush = CreateSolidBrush(fill);
+        HPEN pen = static_cast<HPEN>(GetStockObject(NULL_PEN));
+        HGDIOBJ oldBrush = SelectObject(dc, brush);
+        HGDIOBJ oldPen = SelectObject(dc, pen);
+        Ellipse(dc, centerX - radius, centerY - radius, centerX + radius + 1, centerY + radius + 1);
+        SelectObject(dc, oldPen);
+        SelectObject(dc, oldBrush);
+        DeleteObject(brush);
+        return;
+    }
+    ConfigureVectorGraphics(graphics);
+    Gdiplus::SolidBrush brush(VectorColor(fill, alpha));
+    const float diameter = static_cast<float>(radius * 2 + 1);
+    graphics.FillEllipse(&brush, static_cast<float>(centerX - radius),
+                         static_cast<float>(centerY - radius), diameter, diameter);
 }
 
 std::wstring CompactTargetLabel(std::wstring_view label) {
@@ -181,6 +239,14 @@ bool Overlay::Create(std::wstring* error) {
         return false;
     }
     SetLayeredWindowAttributes(dragHwnd_, 0, DragAlpha(), LWA_ALPHA);
+
+    Gdiplus::GdiplusStartupInput gdiplusInput;
+    if (Gdiplus::GdiplusStartup(&gdiplusToken_, &gdiplusInput, nullptr) != Gdiplus::Ok) {
+        gdiplusToken_ = 0;
+        if (error) *error = L"无法初始化矢量渲染引擎。";
+        Destroy();
+        return false;
+    }
     return true;
 }
 
@@ -200,6 +266,10 @@ void Overlay::Destroy() {
     if (bodyFont_) DeleteObject(bodyFont_);
     if (hintFont_) DeleteObject(hintFont_);
     titleFont_ = targetFont_ = candidateFont_ = bodyFont_ = hintFont_ = nullptr;
+    if (gdiplusToken_) {
+        Gdiplus::GdiplusShutdown(gdiplusToken_);
+        gdiplusToken_ = 0;
+    }
     previewMode_ = false;
     dragging_ = false;
 }
@@ -338,11 +408,9 @@ void Overlay::EnsureBackBuffer(HDC source, int width, int height) {
         backBufferBitmap_ = nullptr;
         backBufferOriginalBitmap_ = nullptr;
     }
-    // Render at a higher internal resolution. The final image is scaled down to
-    // the on-screen window size, which gives smoother ink, text and rounded edges
-    // without making the panel physically larger.
-    HBITMAP bitmap = CreateCompatibleBitmap(source, width * kSupersampleFactor,
-                                            height * kSupersampleFactor);
+    // Render vectors directly at the physical pixel size of the window. This avoids
+    // the soft, resampled look caused by drawing into a fixed supersampled bitmap.
+    HBITMAP bitmap = CreateCompatibleBitmap(source, width, height);
     if (!bitmap) return;
     HGDIOBJ original = SelectObject(backBufferDc_, bitmap);
     if (!original || original == HGDI_ERROR) {
@@ -608,53 +676,70 @@ void Overlay::PaintWritingSurface(HDC dc, int width, int height) {
 }
 void Overlay::PaintInk(HDC dc, RECT writing) {
     if (strokes_.empty()) return;
-    int saved = SaveDC(dc);
-    IntersectClipRect(dc, writing.left + Scale(2), writing.top + Scale(2),
-                      writing.right - Scale(2), writing.bottom - Scale(2));
 
-    HPEN activePen = CreateRoundPen(theme_.accent, std::max(2, Scale(3)));
-    HPEN donePen = CreateRoundPen(theme_.ink, std::max(2, Scale(3)));
+    Gdiplus::Graphics graphics(dc);
+    if (graphics.GetLastStatus() != Gdiplus::Ok) return;
+    ConfigureVectorGraphics(graphics);
+    const float inset = static_cast<float>(Scale(2));
+    const float clipWidth = static_cast<float>(std::max(1, static_cast<int>(writing.right - writing.left) - Scale(4)));
+    const float clipHeight = static_cast<float>(std::max(1, static_cast<int>(writing.bottom - writing.top) - Scale(4)));
+    graphics.SetClip(Gdiplus::RectF(static_cast<float>(writing.left) + inset,
+                                    static_cast<float>(writing.top) + inset,
+                                    clipWidth, clipHeight),
+                     Gdiplus::CombineModeIntersect);
+
+    const float strokeWidth = std::max(2.0f, static_cast<float>(Scale(3)));
+    Gdiplus::Pen activePen(VectorColor(theme_.accent), strokeWidth);
+    Gdiplus::Pen donePen(VectorColor(theme_.ink), strokeWidth);
+    for (Gdiplus::Pen* pen : {&activePen, &donePen}) {
+        pen->SetLineJoin(Gdiplus::LineJoinRound);
+        pen->SetStartCap(Gdiplus::LineCapRound);
+        pen->SetEndCap(Gdiplus::LineCapRound);
+    }
+    Gdiplus::SolidBrush activeBrush(VectorColor(theme_.accent));
+    Gdiplus::SolidBrush doneBrush(VectorColor(theme_.ink));
+
     for (const auto& stroke : strokes_) {
         if (stroke.points.empty()) continue;
-        HPEN pen = stroke.active ? activePen : donePen;
-        HGDIOBJ oldPen = SelectObject(dc, pen);
-        std::vector<POINT> points;
+        std::vector<Gdiplus::PointF> points;
         points.reserve(stroke.points.size());
-        for (const auto& point : stroke.points) points.push_back(MapPoint(point, writing));
-        if (points.size() == 1) {
-            int radius = std::max(2, Scale(2));
-            Ellipse(dc, points[0].x - radius, points[0].y - radius,
-                    points[0].x + radius, points[0].y + radius);
-        } else {
-            Polyline(dc, points.data(), static_cast<int>(points.size()));
+        for (const auto& point : stroke.points) {
+            const POINT mapped = MapPoint(point, writing);
+            points.emplace_back(static_cast<float>(mapped.x), static_cast<float>(mapped.y));
         }
-        SelectObject(dc, oldPen);
+
+        Gdiplus::Pen& pen = stroke.active ? activePen : donePen;
+        if (points.size() == 1) {
+            Gdiplus::SolidBrush& brush = stroke.active ? activeBrush : doneBrush;
+            const float radius = strokeWidth / 2.0f;
+            graphics.FillEllipse(&brush, points[0].X - radius, points[0].Y - radius,
+                                 strokeWidth, strokeWidth);
+        } else if (points.size() >= 4) {
+            Gdiplus::GraphicsPath path;
+            path.AddCurve(points.data(), static_cast<INT>(points.size()), 0.5f);
+            if (path.GetLastStatus() == Gdiplus::Ok) {
+                graphics.DrawPath(&pen, &path);
+            } else {
+                graphics.DrawLines(&pen, points.data(), static_cast<INT>(points.size()));
+            }
+        } else {
+            graphics.DrawLines(&pen, points.data(), static_cast<INT>(points.size()));
+        }
     }
-    DeleteObject(activePen);
-    DeleteObject(donePen);
-    RestoreDC(dc, saved);
 }
+
 void Overlay::PaintCursor(HDC dc, RECT writing) {
     auto drawCursor = [&](const OverlayCursor& cursor, bool compact) {
         if (!cursor.visible) return;
-        POINT point = MapPoint(cursor.position, writing);
+        const POINT point = MapPoint(cursor.position, writing);
         const int baseRadius = compact ? 4 : (cursor.pressed ? 6 : 4);
         const int radius = std::max(2, Scale(static_cast<int>(std::lround(
             baseRadius * pointerSizePercent_ / 100.0))));
         const int visiblePercent = std::clamp(100 - pointerTransparencyPercent_, 0, 100);
-        COLORREF dotColor = cursor.pressed ? theme_.accent : theme_.secondary;
-        if (visiblePercent < 100) dotColor = BlendColor(theme_.surface, dotColor, visiblePercent);
-
-        HBRUSH centerBrush = CreateSolidBrush(dotColor);
-        HGDIOBJ oldBrush = SelectObject(dc, centerBrush);
-        HPEN centerPen = CreatePen(PS_NULL, 0, RGB(0, 0, 0));
-        HGDIOBJ oldPen = SelectObject(dc, centerPen);
-        Ellipse(dc, point.x - radius, point.y - radius,
-                point.x + radius, point.y + radius);
-        SelectObject(dc, oldPen);
-        SelectObject(dc, oldBrush);
-        DeleteObject(centerPen);
-        DeleteObject(centerBrush);
+        const BYTE alpha = static_cast<BYTE>(std::clamp(
+            static_cast<int>(std::lround(255.0 * visiblePercent / 100.0)), 0, 255));
+        const COLORREF dotColor = cursor.pressed ? theme_.accent : theme_.secondary;
+        FillCircle(dc, point.x, point.y, radius, dotColor, alpha);
     };
 
     if (!fingerCursors_.empty()) {
@@ -662,7 +747,8 @@ void Overlay::PaintCursor(HDC dc, RECT writing) {
         return;
     }
     drawCursor(cursor_, false);
-}void Overlay::PaintTargetStatusDot(HDC dc, RECT targetRect) {
+}
+void Overlay::PaintTargetStatusDot(HDC dc, RECT targetRect) {
     if (targetLabel_.empty() || !targetFont_) return;
 
     COLORREF dotColor = theme_.text;
@@ -695,16 +781,7 @@ void Overlay::PaintCursor(HDC dc, RECT writing) {
         const int radius = std::max(2, Scale(3));
         const int centerX = textLeft - Scale(7);
         const int centerY = targetRect.top + (targetRect.bottom - targetRect.top) / 2;
-        HBRUSH brush = CreateSolidBrush(dotColor);
-        HGDIOBJ oldBrush = SelectObject(dc, brush);
-        HPEN pen = CreatePen(PS_SOLID, 1, dotColor);
-        HGDIOBJ oldPen = SelectObject(dc, pen);
-        Ellipse(dc, centerX - radius, centerY - radius,
-                centerX + radius + 1, centerY + radius + 1);
-        SelectObject(dc, oldPen);
-        SelectObject(dc, oldBrush);
-        DeleteObject(pen);
-        DeleteObject(brush);
+        FillCircle(dc, centerX, centerY, radius, dotColor);
     }
 
     RECT textRect{textLeft, targetRect.top, targetRect.right, targetRect.bottom};
@@ -736,10 +813,6 @@ void Overlay::Paint(HDC dc) {
     if (!backBufferDc_ || !backBufferBitmap_) return;
     HDC memory = backBufferDc_;
     const int savedState = SaveDC(memory);
-    SetMapMode(memory, MM_ANISOTROPIC);
-    SetWindowExtEx(memory, width, height, nullptr);
-    SetViewportExtEx(memory, width * kSupersampleFactor,
-                     height * kSupersampleFactor, nullptr);
 
     FillRoundedRect(memory, client, Scale(panelCornerRadius_), theme_.window,
                     theme_.border, std::max(1, Scale(1)));
@@ -872,10 +945,7 @@ void Overlay::Paint(HDC dc) {
 
     GdiFlush();
     RestoreDC(memory, savedState);
-    SetStretchBltMode(dc, HALFTONE);
-    SetBrushOrgEx(dc, 0, 0, nullptr);
-    StretchBlt(dc, 0, 0, width, height, memory, 0, 0,
-               width * kSupersampleFactor, height * kSupersampleFactor, SRCCOPY);
+    BitBlt(dc, 0, 0, width, height, memory, 0, 0, SRCCOPY);
 }
 void Overlay::PaintDragHandle(HDC) {
     // Intentionally blank. The top-edge drag strip is kept nearly transparent.

@@ -704,7 +704,7 @@ void App::StopSettingsPreview() {
 }
 
 void App::ShowAbout() {
-    std::wstring text = L"TouchWrite Lite 1.0.0\n\n";
+    std::wstring text = L"TouchWrite Lite 1.0.1\n\n";
     text += L"精确式触控板手写输入，原生 Win32 版本。\n";
     text += L"呼出方式：快捷键 " + HotkeyText(actualHotkeyModifiers_, actualHotkeyVirtualKey_) +
             L"（按同一快捷键退出）\n";
@@ -1839,7 +1839,7 @@ std::wstring TestRecognition(std::wstring& recognizerName, int iterations = 1, b
 }
 bool App::RunDiagnostics(const std::wstring& outputPath, std::wstring* error) {
     std::wstring report;
-    report += L"TouchWrite Lite 1.0.0 诊断报告\r\n";
+    report += L"TouchWrite Lite 1.0.1 诊断报告\r\n";
     report += L"程序：" + GetModulePath() + L"\r\n";
 
     PROCESS_MEMORY_COUNTERS_EX memory{};

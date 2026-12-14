@@ -16,7 +16,7 @@
 namespace {
 
 constexpr wchar_t kAppName[] = L"TouchWrite Lite";
-constexpr wchar_t kVersion[] = L"1.0.0";
+constexpr wchar_t kVersion[] = L"1.0.1";
 constexpr wchar_t kAppExeName[] = L"TouchWriteLite.exe";
 constexpr wchar_t kUninstallerName[] = L"Uninstall.exe";
 constexpr wchar_t kReadmeName[] = L"README.md";

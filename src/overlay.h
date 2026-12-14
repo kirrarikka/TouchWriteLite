@@ -120,6 +120,7 @@ private:
     HFONT candidateFont_{};
     HFONT bodyFont_{};
     HFONT hintFont_{};
+    ULONG_PTR gdiplusToken_{};
     HDC backBufferDc_{};
     HBITMAP backBufferBitmap_{};
     HGDIOBJ backBufferOriginalBitmap_{};
